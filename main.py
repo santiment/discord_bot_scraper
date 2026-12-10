@@ -59,11 +59,15 @@ def health_check():
     es = Elasticsearch([{'host': ELASTICSEARCH_HOST, 'port': ELASTICSEARCH_PORT}], **ES_AUTH_KWARGS)
 
     size = es.search(index=INDEX_NAME, body=query).get('hits').get('total').get('value')
-    ES_DISCORD_NEW_DOCS_NUMBER.labels(GUILD).set(0 if size is None else size)
-    if size in [0, None]:
-        return f'Error! {size} documents found. Restart the scraper.', 500
-    else:
-        return f'Ok, {size} documents found', 200
+    size = size or 0
+    ES_DISCORD_NEW_DOCS_NUMBER.labels(GUILD).set(size)
+    # No new messages is not a failure of this process: the server can be
+    # quiet, and restarting the pod does not bring messages back. Only an
+    # Elasticsearch error (raised above, so Flask answers 500) fails the
+    # liveness probe. The gauge above is what to alert on for freshness.
+    if not size:
+        log.warning(f'No documents in the last {HEALTH_CHECK_INTERVAL}')
+    return f'Ok, {size} documents found in the last {HEALTH_CHECK_INTERVAL}', 200
 
 
 async def _collect_unread_from_channels(
