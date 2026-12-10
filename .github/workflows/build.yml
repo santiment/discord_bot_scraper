@@ -1,0 +1,35 @@
+name: build
+
+# Builds the image, scans it (Trivy gate) and pushes to ECR
+# (repository discord-bot-scraper) via the shared build-scan workflow.
+#   master     -> discord-bot-scraper:latest (stage), plus :master and :sha-<gitsha>
+#   production -> discord-bot-scraper:stable (prod), plus :production
+# Promote a tested commit to prod with: git push origin <sha>:production
+# Canary build of a branch: Actions -> build -> Run workflow on that branch.
+# No test job: the repo has no tests.
+
+on:
+  push:
+    branches: [master, production]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Keep the job id `build`: required status check is `build / build-scan`.
+  build:
+    uses: santiment/.github/.github/workflows/build-scan.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      ecr-repository: discord-bot-scraper
+      latest-branch: master
+      stable-branch: production
+      no-cache-filters: runtime
+    secrets:
+      DT_API_KEY: ${{ secrets.DT_API_KEY }}
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
