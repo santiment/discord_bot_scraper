@@ -12,7 +12,16 @@ RUN python3 -m venv /app/.venv \
     && PIPENV_VERBOSITY=-1 VIRTUAL_ENV=/app/.venv pipenv install --deploy \
     && /app/.venv/bin/python -m pip uninstall -y pip
 
-FROM python:3.12-slim-trixie
+FROM python:3.12-slim-trixie AS runtime
+
+# CI rebuilds this stage on every run (no-cache-filters in
+# .github/workflows/build.yml), so `apt-get upgrade` always installs that day's
+# Debian security fixes for packages already in the base image; otherwise they
+# stay at whatever the python tag held when it was last rebuilt, and the Trivy
+# gate fails on any fixable HIGH/CRITICAL finding.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
