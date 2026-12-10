@@ -56,7 +56,7 @@ def health_check():
         }
       }
     }
-    es = Elasticsearch([{'host': ELASTICSEARCH_HOST, 'port': ELASTICSEARCH_PORT}], **ES_AUTH_KWARGS)
+    es = Elasticsearch([{'scheme': 'http', 'host': ELASTICSEARCH_HOST, 'port': ELASTICSEARCH_PORT}], **ES_AUTH_KWARGS)
 
     size = es.search(index=INDEX_NAME, body=query).get('hits').get('total').get('value')
     ES_DISCORD_NEW_DOCS_NUMBER.labels(GUILD).set(0 if size is None else size)
@@ -251,13 +251,13 @@ if __name__ == '__main__':
     # t.start()
 
     start_time = time.time()
-    loop = asyncio.get_event_loop()
     try:
-        loop.run_until_complete(main())
-        loop.run_until_complete(loop.shutdown_asyncgens())
+        # asyncio.run() creates the loop, shuts down async generators and closes
+        # the loop on exit (asyncio.get_event_loop() without a running loop is
+        # deprecated since Python 3.12).
+        asyncio.run(main())
     except Exception as e:
         log.error(f'Exception occurred: {e}')
         raise Exception  # to restart script with k8s
     finally:
-        loop.close()
         log.info(f'Total script work time={time.time() - start_time}')
