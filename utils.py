@@ -21,10 +21,15 @@ from constants import (
     SCRAPING_HISTORY_INTERVAL
 )
 
-ES_AUTH_KWARGS = {'http_auth': (ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD)} \
+ES_AUTH_KWARGS = {'basic_auth': (ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD)} \
     if ELASTICSEARCH_USERNAME and ELASTICSEARCH_PASSWORD else {}
 
 es = Elasticsearch(hosts=f"http://{ELASTICSEARCH_HOST}:{ELASTICSEARCH_PORT}", request_timeout=30, **ES_AUTH_KWARGS)
+
+
+def _utcnow() -> datetime:
+    """naive UTC now, as datetime.utcnow() returned (deprecated since Python 3.12)"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 # ====================== Clients + Connections ======================
@@ -97,7 +102,7 @@ def _get_last_msg_in_es_dt(channel_id: int) -> t.Optional[datetime]:
     except IndexError:
         log.warning(f'Error parsing last ES doc time field, apparently table is empty',
                     extra={"channel_id": f"{channel_id}"})
-        # return _round_dt_to_5min(datetime.utcnow() - timedelta(seconds=SCRAPING_HISTORY_INTERVAL))
+        # return _round_dt_to_5min(_utcnow() - timedelta(seconds=SCRAPING_HISTORY_INTERVAL))
         return None
     except Exception as e:
         log.warning(f'Error parsing last ES doc time field, but nevermind: {e}',
@@ -117,7 +122,7 @@ def calculate_dt_from(channel_id: t.Optional[int] = None) -> datetime:
     """
     function to calculate start date for history collecting
     """
-    dt_to = _round_dt_to_5min(datetime.utcnow())
+    dt_to = _round_dt_to_5min(_utcnow())
     dt_from = dt_to - timedelta(seconds=SCRAPING_UPDATES_INTERVAL)
     if channel_id:  # True for collecting history, False for collecting updates
         _last_msg_in_es_dt = _get_last_msg_in_es_dt(channel_id)
@@ -167,7 +172,7 @@ async def process_message(message) -> t.Tuple[str, t.Dict[t.Union[str, t.Any], t
              'emoji_img_list': [_ for _ in emoji.distinct_emoji_list(message.content)],
              'cashtag_list': re.findall(r'\${1}\b([a-zA-Z]{2,})', message.content),
              'timestamp': message.created_at.replace(microsecond=0).replace(tzinfo=None),
-             'computed_at': datetime.utcnow().replace(microsecond=0),
+             'computed_at': _utcnow().replace(microsecond=0),
              'is_reply': True if message.type.name == 'reply' else False,
              'reply_to_msg': message.reference.message_id if message.reference else None,
              'mentions': message.raw_mentions,

@@ -1,32 +1,25 @@
-FROM python:3.8 as builder
+FROM python:3.12-slim-trixie AS builder
 
-ARG PYTHON_ENV=production
-ENV PYTHON_ENV=${PYTHON_ENV}
-
-RUN pip3 install --no-cache-dir pipenv==2018.11.26
+RUN pip install --no-cache-dir pipenv==2026.12.6
 
 WORKDIR /app
 
-COPY Pipfile* /app/
-# We create a virtual environment in the local folder to install dependencies into it and then copy to the target image.
-ENV PIPENV_VENV_IN_PROJECT=1
-RUN PIPENV_VERBOSITY=-1 pipenv install --deploy $(test "$PIP_ENV" = "production" || echo "--dev")
+COPY Pipfile Pipfile.lock /app/
+# Install the locked dependencies into a local virtualenv, then copy it to the
+# runtime image. pip is removed from the venv afterwards: nothing at runtime
+# needs it, and its vendored libraries only add scanner findings.
+RUN python3 -m venv /app/.venv \
+    && PIPENV_VERBOSITY=-1 VIRTUAL_ENV=/app/.venv pipenv install --deploy \
+    && /app/.venv/bin/python -m pip uninstall -y pip
 
-FROM python:3.8-slim
+FROM python:3.12-slim-trixie
 
 WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
-RUN rm /app/.venv/pyvenv.cfg
-
 COPY . /app
 
-# Extends python modules search path to include ones from the builder.
-ENV PYTHONPATH="$PYTHONPATH:/app/.venv/lib/python3.8/site-packages"
-# Extends search path to include runnable python utilities from the builder.
-ENV PATH="$PATH:/app/.venv/bin"
-ENV PYTHONUNBUFFERED TRUE
-
-WORKDIR /app
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=TRUE
 
 CMD [ "python", "-u", "./main.py" ]
